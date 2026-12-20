@@ -18,6 +18,7 @@ $("open").textContent = t.open;
 $("lang").textContent = TEXT[lang].switchTo;
 $("foot").textContent = t.youDecide;
 
+document.body.classList.toggle("framed", window.self !== window.top);
 $("lang").addEventListener("click", () => {
   localStorage.setItem("sunn.lang", lang === "hi" ? "en" : "hi");
   location.reload();
@@ -37,7 +38,7 @@ function card(item) {
     element("h2", item.order),
     element("p", `${t.slower.replace("{n}", Math.max(0, item.percent))} · ${t.gloves[item.gloves]}`),
   );
-  if (item.state === "decided") box.append(element("p", `${t.decided}: ${t.choices[item.decision]}`, "told"));
+  if (item.state === "decided") box.append(element("p", t.choices[item.decision], "stamp"));
   if (item.state === "manager" || item.state === "warming") {
     box.append(element("p", `${t.suggestion}: ${t.suggestions[item.suggestion]}`, "told"));
     const row = element("div", "", "choices");

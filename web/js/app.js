@@ -177,9 +177,11 @@ async function goodRound(label) {
 async function recordRound(label) {
   const t = tr();
   show(`<p class="dim">${label}</p>
-    <div class="stage"><video playsinline muted></video><canvas id="points"></canvas><p class="cue" id="cue">${t.loading}</p></div>
+    <div class="stage"><video playsinline muted></video><canvas id="points"></canvas></div>
+    <p class="cue" id="cue">${t.loading}</p>
+    <div class="tally" id="tally"></div>
     <canvas id="wave" width="640" height="144"></canvas>
-    <div class="stats"><span><b id="count">0</b>${t.fists}</span><span><b id="left">10</b>${t.seconds}</span></div>
+    <div class="stats"><span><b id="count">0</b>${t.fists}</span><span><b id="left">${ROUND_MS / 1000}</b>${t.seconds}</span></div>
     <button id="home" class="quiet">${t.home}</button>`);
   on("#home", () => home());
   const $ = (id) => screen.querySelector(id);
@@ -226,7 +228,9 @@ async function recordRound(label) {
     onFrame = (sample) => {
       samples.push(sample);
       const elapsed = sample.t - samples[0].t;
-      count.textContent = closings(samples).times.length;
+      const fists = closings(samples).times.length;
+      if (String(fists) !== count.textContent) drawTally(screen.querySelector("#tally"), fists);
+      count.textContent = fists;
       left.textContent = Math.max(0, Math.ceil((ROUND_MS - elapsed) / 1000));
       drawWave(wave, samples);
       if (elapsed >= ROUND_MS) resolve();
@@ -239,12 +243,19 @@ async function recordRound(label) {
   return result;
 }
 
+/** Counts the way people do on a wall: four strokes and a slash. */
+function drawTally(box, fists) {
+  const groups = Array.from({ length: Math.ceil(fists / 5) }, (_, i) => Math.min(5, fists - i * 5));
+  box.innerHTML = groups.map((n) => `<span class="${n === 5 ? "five" : ""}">${"<i></i>".repeat(Math.min(4, n))}</span>`).join("");
+}
+
 function drawWave(canvas, samples) {
   const ctx = canvas.getContext("2d");
   const { width, height } = canvas;
   ctx.clearRect(0, 0, width, height);
-  ctx.strokeStyle = "#ffb347";
-  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#17181a";
+  ctx.lineWidth = 6;
+  ctx.lineJoin = "round";
   ctx.beginPath();
   let drawing = false;
   for (const { t, value } of samples) {
@@ -264,7 +275,7 @@ function drawPoints(canvas, video, landmarks) {
   }
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#ffb347";
+  ctx.fillStyle = "#f8c700";
   for (const point of landmarks ?? []) {
     ctx.beginPath();
     ctx.arc(point.x * canvas.width, point.y * canvas.height, 5, 0, Math.PI * 2);
@@ -326,9 +337,9 @@ function showResult(result) {
   console.info("result", result);
   const slow = result.level !== "no_clear_change";
   show(`<section class="result ${result.level}">
-      <h2>${t.levels[result.level]}</h2>
-      <p><span class="big">${signed(-result.slowdownPercent)}%</span><br><span class="dim">${t.fistSpeed}</span></p>
-      <p>${t.advice[result.level]}</p>
+      <div class="stone"><h2>${t.levels[result.level]}</h2>
+        <p><span class="big">${Math.abs(Math.round(result.slowdownPercent))}%</span><br>${result.slowdownPercent >= 0 ? t.slowerBy : t.fasterBy}</p></div>
+      <p class="advice">${t.advice[result.level]}</p>
       ${slow ? `<div class="told"><strong>${t.sentTitle}</strong><ul id="sent" class="sent"><li class="failed">${t.sending}</li></ul></div>
       <button id="warm">${t.warm}</button>` : ""}
       <dl class="facts">
@@ -392,6 +403,7 @@ async function glovePhoto() {
 }
 
 function applyLanguage() {
+  document.body.classList.toggle("framed", window.self !== window.top);
   document.documentElement.lang = lang;
   document.getElementById("lang").textContent = tr().switchTo;
   document.getElementById("foot").textContent = tr().foot;

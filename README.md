@@ -48,4 +48,4 @@ More: [how it works](docs/ARCHITECTURE.md), [deep check](docs/CHECK-REPORT.md).
 
 ## Credits
 
-Hand tracking: [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0). AI coding tool used: Claude Code.
+Hand tracking: [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0). Fonts: Khand and Mukta (SIL Open Font License). AI coding tool used: Claude Code.
