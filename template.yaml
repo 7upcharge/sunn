@@ -1,0 +1,93 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Sunn, a numb-hands check for delivery riders
+
+Parameters:
+  ManagerKey:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    Description: Code a store manager types to open the manager page
+  BedrockModelId:
+    Type: String
+    Default: apac.amazon.nova-lite-v1:0
+    Description: Vision model for the optional glove photo (this default suits Mumbai, ap-south-1)
+
+Resources:
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings: { ThrottlingBurstLimit: 40, ThrottlingRateLimit: 20 }
+
+  Web:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: server/lambda.handler
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: 20
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          MANAGER_KEY: !Ref ManagerKey
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          STATE_MACHINE_ARN: !Sub arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-break
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: states:StartExecution
+              Resource: !Sub arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-break
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Sub arn:${AWS::Partition}:bedrock:*::foundation-model/amazon.nova-*
+                - !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*
+      Events:
+        Site:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api }
+
+  WarmBreak:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub ${AWS::StackName}-break
+      Policies:
+        - LambdaInvokePolicy: { FunctionName: !Ref Web }
+      Definition:
+        Comment: Wait for the warm-up, then pass the case to the manager if nobody rechecked
+        StartAt: WarmUp
+        States:
+          WarmUp: { Type: Wait, Seconds: 600, Next: FollowUp }
+          FollowUp:
+            Type: Task
+            Resource: !Sub arn:${AWS::Partition}:states:::lambda:invoke
+            Parameters:
+              FunctionName: !GetAtt Web.Arn
+              Payload:
+                action: followUp
+                store.$: $.store
+                id.$: $.id
+                round.$: $.round
+            Retry:
+              - { ErrorEquals: [States.ALL], IntervalSeconds: 5, MaxAttempts: 3, BackoffRate: 2 }
+            End: true
+
+Outputs:
+  Site:
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com/
