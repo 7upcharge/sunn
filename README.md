@@ -27,7 +27,7 @@ simulated hand, clearly labelled.
 In the AWS console choose the Mumbai region (ap-south-1), open **CloudShell**, then:
 
 ```bash
-git clone <this repository> sunn && cd sunn
+git clone https://github.com/7upcharge/sunn.git && cd sunn
 sam deploy --guided --stack-name sunn --capabilities CAPABILITY_IAM
 ```
 
